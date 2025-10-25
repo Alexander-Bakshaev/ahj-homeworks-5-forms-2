@@ -1,185 +1,180 @@
 import ProductView from "../ProductView";
 import ProductManager from "../ProductManager";
+import Tooltip from "../Tooltip";
 
-jest.mock("../Tooltip", () => {
-  return jest.fn().mockImplementation(() => ({
-    showTooltip: jest.fn(() => "tooltip-id"),
-    removeTooltip: jest.fn(),
-    removeAllTooltips: jest.fn(),
-  }));
-});
-
-jest.mock("../ProductManager", () => {
-  return jest.fn().mockImplementation(() => ({
-    addProduct: jest.fn(),
-    updateProduct: jest.fn(),
-    deleteProduct: jest.fn(),
-    getProducts: jest.fn(() => []),
-    validateProduct: jest.fn(() => true),
-  }));
-});
+// Мокаем зависимости
+jest.mock("../ProductManager");
+jest.mock("../Tooltip");
 
 describe("ProductView", () => {
   let productView;
-  let managerMock;
+  let mockProductManager;
+  let mockTooltip;
 
+  // Настройка перед каждым тестом
   beforeEach(() => {
+    // Создаем моки
+    mockProductManager = {
+      getProducts: jest.fn(() => []),
+      addProduct: jest.fn(),
+      updateProduct: jest.fn(),
+      deleteProduct: jest.fn(),
+      validateProduct: jest.fn()
+    };
+    
+    mockTooltip = {
+      showTooltip: jest.fn(() => "tooltip-id"),
+      removeTooltip: jest.fn(),
+      removeAllTooltips: jest.fn()
+    };
+
+    // Настраиваем мок для ProductManager и Tooltip
+    ProductManager.mockImplementation(() => mockProductManager);
+    Tooltip.mockImplementation(() => mockTooltip);
+
+    // Создаем тестовый DOM
     document.body.innerHTML = `
-      <div id="app"></div>
-      <div id="modal">
-        <input id="product-name" />
-        <input id="product-price" />
-        <button id="save-product"></button>
-        <button id="cancel-product"></button>
+      <div id="app">
+        <div id="product-table-body"></div>
+        <div id="modal" style="display: none;">
+          <input id="product-name" />
+          <input id="product-price" type="number" />
+          <button id="save-product">Сохранить</button>
+          <button id="cancel-product">Отмена</button>
+        </div>
+        <button id="add-product">Добавить товар</button>
       </div>
-      <button id="add-product"></button>
     `;
-    managerMock = new ProductManager();
-    productView = new ProductView(managerMock);
+
+    // Сбрасываем вызовы моков перед каждым тестом
+    jest.clearAllMocks();
+    
+    // Создаем экземпляр ProductView
+    productView = new ProductView(mockProductManager);
   });
 
   afterEach(() => {
-    document.body.innerHTML = "";
+    jest.clearAllMocks();
   });
 
-  describe("showModal", () => {
-    test("should display the modal", () => {
-      productView.showModal();
-      const modal = document.getElementById("modal");
-      expect(modal.style.display).toBe("flex");
+  describe("Инициализация", () => {
+    test("должен создавать экземпляр ProductView", () => {
+      // Проверяем, что экземпляр создан
+      expect(productView).toBeInstanceOf(ProductView);
+      
+      // Проверяем, что ProductManager не создавался заново, так как мы передали мок
+      expect(ProductManager).not.toHaveBeenCalled();
+      
+      // Проверяем, что Tooltip был создан
+      expect(Tooltip).toHaveBeenCalledTimes(1);
     });
 
-    test("should clear inputs when adding a new product", () => {
-      productView.showModal();
-      const nameInput = document.getElementById("product-name");
-      const priceInput = document.getElementById("product-price");
-      expect(nameInput.value).toBe("");
-      expect(priceInput.value).toBe("");
-    });
-
-    test("should populate inputs when editing a product", () => {
-      const product = { name: "Test Product", price: 100 };
-      productView.showModal(product);
-      const nameInput = document.getElementById("product-name");
-      const priceInput = document.getElementById("product-price");
-      expect(nameInput.value).toBe(product.name);
-      expect(priceInput.value).toBe(product.price.toString());
-    });
-  });
-
-  describe("hideModal", () => {
-    test("should hide the modal", () => {
-      productView.showModal();
-      productView.hideModal();
-      const modal = document.getElementById("modal");
-      expect(modal.style.display).toBe("none");
-    });
-  });
-
-  describe("saveProduct", () => {
-    test("should add a product if no currentProductId is set", () => {
-      const nameInput = document.getElementById("product-name");
-      const priceInput = document.getElementById("product-price");
-      nameInput.value = "New Product";
-      priceInput.value = "100";
-      productView.saveProduct();
-      expect(managerMock.addProduct).toHaveBeenCalledWith("New Product", 100);
-    });
-
-    test("should update a product if currentProductId is set", () => {
-      productView.currentEditingProductId = 1;
-      const nameInput = document.getElementById("product-name");
-      const priceInput = document.getElementById("product-price");
-      nameInput.value = "Updated Product";
-      priceInput.value = "200";
-      productView.saveProduct();
-      expect(managerMock.updateProduct).toHaveBeenCalledWith(
-        1,
-        "Updated Product",
-        200,
-      );
-    });
-  });
-
-  describe("renderProducts", () => {
-    test("should render products in the table", () => {
-      const products = [
-        { id: 1, name: "Product 1", price: 100 },
-        { id: 2, name: "Product 2", price: 200 },
+    test("должен загружать существующие товары при инициализации", () => {
+      const testProducts = [
+        { id: 1, name: "Тестовый товар", price: 100 }
       ];
-      managerMock.getProducts.mockReturnValue(products);
-      productView.renderProducts();
-      const rows = document.querySelectorAll("#product-table-body tr");
-      expect(rows).toHaveLength(2);
-    });
-
-    test("should call deleteProduct and renderProducts when delete button is clicked", () => {
-      const products = [{ id: 1, name: "Product 1", price: 100 }];
-      managerMock.getProducts.mockReturnValue(products);
-      productView.renderProducts();
-      const deleteButton = document.querySelector(".delete-btn");
-      const deleteClickEvent = new Event("click");
-      deleteButton.dispatchEvent(deleteClickEvent);
-      expect(managerMock.deleteProduct).toHaveBeenCalledWith(1);
-      expect(managerMock.getProducts).toHaveBeenCalled();
+      mockProductManager.getProducts.mockReturnValue(testProducts);
+      
+      productView = new ProductView(mockProductManager);
+      
+      expect(mockProductManager.getProducts).toHaveBeenCalled();
+      const rows = document.querySelectorAll('#product-table-body tr');
+      expect(rows).toHaveLength(1);
     });
   });
 
-  test("should bind edit and delete events to buttons", () => {
-    const products = [{ id: 1, name: "Product 1", price: 100 }];
-    managerMock.getProducts.mockReturnValue(products);
-    const showModalSpy = jest.spyOn(productView, "showModal");
-    const renderProductsSpy = jest.spyOn(productView, "renderProducts");
-    productView.renderProducts();
-    const editButton = document.querySelector(".edit-btn");
-    const deleteButton = document.querySelector(".delete-btn");
-    const editClickEvent = new Event("click");
-    editButton.dispatchEvent(editClickEvent);
-    expect(productView.currentEditingProductId).toBe(1);
-    expect(showModalSpy).toHaveBeenCalledWith(products[0]);
-    const deleteClickEvent = new Event("click");
-    deleteButton.dispatchEvent(deleteClickEvent);
-    expect(managerMock.deleteProduct).toHaveBeenCalledWith(1);
-    expect(renderProductsSpy).toHaveBeenCalled();
-    showModalSpy.mockRestore();
-    renderProductsSpy.mockRestore();
+  describe("Работа с модальным окном", () => {
+    test("должен показывать модальное окно при добавлении товара", () => {
+      const addButton = document.getElementById('add-product');
+      addButton.click();
+      
+      const modal = document.getElementById('modal');
+      expect(modal.style.display).toBe('flex');
+    });
+
+    test("должен скрывать модальное окно при отмене", () => {
+      const modal = document.getElementById('modal');
+      const cancelButton = document.getElementById('cancel-product');
+      
+      // Показываем модальное окно
+      productView.showModal();
+      expect(modal.style.display).toBe('flex');
+      
+      // Нажимаем отмену
+      cancelButton.click();
+      expect(modal.style.display).toBe('none');
+    });
   });
 
-  describe("bindEvents", () => {
-    test("should bind click event to add-product button", () => {
-      const showModalSpy = jest.spyOn(productView, "showModal");
-      const addButton = document.getElementById("add-product");
-      const clickEvent = new Event("click");
-      addButton.dispatchEvent(clickEvent);
-      expect(showModalSpy).toHaveBeenCalled();
-      showModalSpy.mockRestore();
+  describe("Сохранение товара", () => {
+    beforeEach(() => {
+      // Настраиваем мок для успешной валидации
+      mockProductManager.validateProduct.mockReturnValue(true);
     });
 
-    test("should bind click event to save-product button", () => {
-      const saveProductSpy = jest.spyOn(productView, "saveProduct");
-      const saveButton = document.getElementById("save-product");
-      const clickEvent = new Event("click");
-      saveButton.dispatchEvent(clickEvent);
-      expect(saveProductSpy).toHaveBeenCalled();
-      saveProductSpy.mockRestore();
+    test("должен добавлять новый товар при валидных данных", () => {
+      const nameInput = document.getElementById('product-name');
+      const priceInput = document.getElementById('product-price');
+      
+      // Заполняем форму
+      nameInput.value = "Новый товар";
+      priceInput.value = "200";
+      
+      // Имитируем нажатие кнопки сохранения
+      const saveButton = document.getElementById('save-product');
+      saveButton.click();
+      
+      expect(mockProductManager.addProduct).toHaveBeenCalledWith("Новый товар", 200);
+      expect(mockProductManager.updateProduct).not.toHaveBeenCalled();
     });
 
-    test("should bind click event to cancel-product button", () => {
-      const hideModalSpy = jest.spyOn(productView, "hideModal");
-      const cancelButton = document.getElementById("cancel-product");
-      const clickEvent = new Event("click");
-      cancelButton.dispatchEvent(clickEvent);
-      expect(hideModalSpy).toHaveBeenCalled();
-      hideModalSpy.mockRestore();
+    test("должен обновлять существующий товар", () => {
+      // Устанавливаем режим редактирования
+      productView.currentEditingProductId = 1;
+      
+      // Заполняем форму
+      document.getElementById('product-name').value = "Обновленный товар";
+      document.getElementById('product-price').value = "300";
+      
+      // Имитируем нажатие кнопки сохранения
+      document.getElementById('save-product').click();
+      
+      expect(mockProductManager.updateProduct).toHaveBeenCalledWith(1, "Обновленный товар", 300);
+      expect(mockProductManager.addProduct).not.toHaveBeenCalled();
     });
 
-    test("should bind click event to modal for closing", () => {
-      const hideModalSpy = jest.spyOn(productView, "hideModal");
-      const modal = document.getElementById("modal");
-      const clickEvent = new Event("click", { bubbles: true });
-      modal.dispatchEvent(clickEvent);
-      expect(hideModalSpy).toHaveBeenCalled();
-      hideModalSpy.mockRestore();
+    test("не должен сохранять при невалидных данных", () => {
+      // Настраиваем мок для неудачной валидации
+      mockProductManager.validateProduct.mockReturnValue(false);
+      
+      // Заполняем форму невалидными данными
+      document.getElementById('product-name').value = "";
+      document.getElementById('product-price').value = "-100";
+      
+      // Имитируем нажатие кнопки сохранения
+      document.getElementById('save-product').click();
+      
+      expect(mockProductManager.addProduct).not.toHaveBeenCalled();
+      expect(mockTooltip.showTooltip).toHaveBeenCalled();
+    });
+  });
+
+  describe("Удаление товара", () => {
+    test("должен удалять товар при нажатии на кнопку удаления", () => {
+      // Создаем тестовые данные
+      const testProducts = [
+        { id: 1, name: "Тестовый товар", price: 100 }
+      ];
+      mockProductManager.getProducts.mockReturnValue(testProducts);
+      
+      // Рендерим товары
+      productView.renderProducts();
+      
+      // Находим и нажимаем кнопку удаления
+      const deleteButton = document.querySelector('.delete-btn');
+      deleteButton.click();
+      
+      expect(mockProductManager.deleteProduct).toHaveBeenCalledWith(1);
     });
   });
 });

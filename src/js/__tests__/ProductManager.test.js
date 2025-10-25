@@ -1,98 +1,129 @@
 import ProductManager from "../ProductManager";
 
+/**
+ * Набор тестов для класса ProductManager
+ * Проверяет функциональность управления товарами, включая CRUD-операции и валидацию
+ */
 describe("ProductManager", () => {
   let manager;
+  let testProduct;
 
+  // Создаем новый экземпляр менеджера перед каждым тестом
   beforeEach(() => {
     manager = new ProductManager();
+    testProduct = { name: "Test Product", price: 100 };
   });
 
-  test("should add a valid product", () => {
-    const result = manager.addProduct("Product 1", 100);
-    expect(result).toBe(true);
-    expect(manager.getProducts()).toHaveLength(1);
+  describe("Добавление товара", () => {
+    test("должен успешно добавлять товар с валидными данными", () => {
+      const result = manager.addProduct(testProduct.name, testProduct.price);
+      const products = manager.getProducts();
+      
+      expect(result).toBe(true);
+      expect(products).toHaveLength(1);
+      expect(products[0]).toMatchObject({
+        name: testProduct.name,
+        price: testProduct.price
+      });
+      expect(products[0].id).toBeDefined();
+    });
+
+    describe("не должен добавлять товар с невалидными данными", () => {
+      const testCases = [
+        { name: "пустое название", nameValue: "", price: 100, message: "при пустом названии" },
+        { name: "название не строка", nameValue: 123, price: 100, message: "при нестроковом названии" },
+        { name: "отрицательная цена", nameValue: "Product", price: -10, message: "при отрицательной цене" },
+        { name: "цена не число", nameValue: "Product", price: "not a number", message: "при нечисловой цене" },
+        { name: "цена ноль", nameValue: "Product", price: 0, message: "при нулевой цене" }
+      ];
+
+      test.each(testCases)("$name", ({ nameValue, price, message }) => {
+        const initialCount = manager.getProducts().length;
+        const result = manager.addProduct(nameValue, price);
+        
+        expect(result).toBe(false);
+        expect(manager.getProducts()).toHaveLength(initialCount);
+      });
+    });
   });
 
-  test("should not add a product with invalid name", () => {
-    const result = manager.addProduct("", 100);
-    expect(result).toBe(false);
-    expect(manager.getProducts()).toHaveLength(0);
+  describe("Обновление товара", () => {
+    let productId;
+    
+    beforeEach(() => {
+      manager.addProduct(testProduct.name, testProduct.price);
+      productId = manager.getProducts()[0].id;
+    });
+
+    test("должен успешно обновлять существующий товар", () => {
+      const updatedData = { name: "Updated Product", price: 200 };
+      const result = manager.updateProduct(productId, updatedData.name, updatedData.price);
+      const updatedProduct = manager.getProducts()[0];
+      
+      expect(result).toBe(true);
+      expect(updatedProduct).toMatchObject(updatedData);
+    });
+
+    describe("не должен обновлять товар при невалидных данных", () => {
+      const testCases = [
+        { name: "пустое название", nameValue: "", price: 200, message: "при пустом названии" },
+        { name: "отрицательная цена", nameValue: "Product", price: -10, message: "при отрицательной цене" },
+        { name: "цена не число", nameValue: "Product", price: "not a number", message: "при нечисловой цене" }
+      ];
+
+      test.each(testCases)("$name", ({ nameValue, price }) => {
+        const originalProduct = { ...manager.getProducts()[0] };
+        const result = manager.updateProduct(productId, nameValue, price);
+        
+        expect(result).toBe(false);
+        expect(manager.getProducts()[0]).toEqual(originalProduct);
+      });
+    });
+
+    test("должен возвращать false при попытке обновить несуществующий товар", () => {
+      const nonExistentId = 999;
+      const result = manager.updateProduct(nonExistentId, "New Name", 100);
+      
+      expect(result).toBe(false);
+    });
   });
 
-  test("should not add a product with invalid price", () => {
-    const result = manager.addProduct("Product 1", -10);
-    expect(result).toBe(false);
-    expect(manager.getProducts()).toHaveLength(0);
+  describe("Удаление товара", () => {
+    let productId;
+    
+    beforeEach(() => {
+      manager.addProduct(testProduct.name, testProduct.price);
+      productId = manager.getProducts()[0].id;
+    });
+
+    test("должен успешно удалять существующий товар", () => {
+      manager.deleteProduct(productId);
+      
+      expect(manager.getProducts()).toHaveLength(0);
+    });
+
+    test("не должен выбрасывать ошибку при удалении несуществующего товара", () => {
+      const nonExistentId = 999;
+      
+      expect(() => manager.deleteProduct(nonExistentId)).not.toThrow();
+      expect(manager.getProducts()).toHaveLength(1);
+    });
   });
 
-  test("should update a product", () => {
-    manager.addProduct("Product 1", 100);
-    const productId = manager.getProducts()[0].id;
-    const result = manager.updateProduct(productId, "Updated Product", 200);
-    expect(result).toBe(true);
-    const updatedProduct = manager.getProducts()[0];
-    expect(updatedProduct.name).toBe("Updated Product");
-    expect(updatedProduct.price).toBe(200);
-  });
+  describe("Получение списка товаров", () => {
+    test("должен возвращать пустой массив при отсутствии товаров", () => {
+      expect(manager.getProducts()).toEqual([]);
+    });
 
-  test("should not update a product with invalid name", () => {
-    manager.addProduct("Product 1", 100);
-    const productId = manager.getProducts()[0].id;
-    const result = manager.updateProduct(productId, "", 200);
-    expect(result).toBe(false);
-    const product = manager.getProducts()[0];
-    expect(product.name).toBe("Product 1");
-    expect(product.price).toBe(100);
-  });
-
-  test("should not update a product with invalid price", () => {
-    manager.addProduct("Product 1", 100);
-    const productId = manager.getProducts()[0].id;
-    const result = manager.updateProduct(productId, "Updated Product", -10);
-    expect(result).toBe(false);
-    const product = manager.getProducts()[0];
-    expect(product.name).toBe("Product 1");
-    expect(product.price).toBe(100);
-  });
-
-  test("should not update a non-existent product", () => {
-    const result = manager.updateProduct(999, "Updated Product", 200);
-    expect(result).toBe(false);
-  });
-
-  test("should delete a product", () => {
-    manager.addProduct("Product 1", 100);
-    const productId = manager.getProducts()[0].id;
-    manager.deleteProduct(productId);
-    expect(manager.getProducts()).toHaveLength(0);
-  });
-
-  test("should not throw error when deleting a non-existent product", () => {
-    expect(() => manager.deleteProduct(999)).not.toThrow();
-  });
-
-  test("should validate product with valid name and price", () => {
-    const result = manager.validateProduct("Valid Product", 100);
-    expect(result).toBe(true);
-  });
-
-  test("should not validate product with empty name", () => {
-    const result = manager.validateProduct("", 100);
-    expect(result).toBe(false);
-  });
-
-  test("should not validate product with non-string name", () => {
-    const result = manager.validateProduct(123, 100);
-    expect(result).toBe(false);
-  });
-
-  test("should not validate product with negative price", () => {
-    const result = manager.validateProduct("Valid Product", -10);
-    expect(result).toBe(false);
-  });
-
-  test("should not validate product with non-number price", () => {
-    const result = manager.validateProduct("Valid Product", "not a number");
-    expect(result).toBe(false);
+    test("должен возвращать копию массива товаров", () => {
+      manager.addProduct(testProduct.name, testProduct.price);
+      const products = manager.getProducts();
+      
+      expect(products).toHaveLength(1);
+      
+      // Проверяем, что возвращается копия массива
+      products.push({ id: 999, name: "New Product", price: 200 });
+      expect(manager.getProducts()).toHaveLength(1);
+    });
   });
 });
